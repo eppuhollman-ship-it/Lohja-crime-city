@@ -1,0 +1,88 @@
+
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17232b">
+<title>Lohja City Simulator v0.2</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bc7e8;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;z-index:3;top:10px;left:10px;padding:10px 12px;border-radius:12px;background:#101820d9;line-height:1.45;font-size:13px}
+#hud b{font-size:14px;letter-spacing:.5px}#settings{position:fixed;z-index:5;right:10px;top:10px;min-width:45px;padding:11px;font-size:20px}
+button{color:#fff;background:#17232bdc;border:1px solid #9aabb7;border-radius:13px;padding:13px 15px;font-size:16px;font-weight:bold;touch-action:none}
+#controls{position:fixed;z-index:4;bottom:max(15px,env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-between;padding:0 14px;pointer-events:none}
+.group{display:flex;gap:8px;align-items:end;pointer-events:auto}.group button{min-width:58px;min-height:56px;box-shadow:0 3px 8px #0005}
+#gas{background:#176b3bdf}#brake{background:#8c2929df}
+#panel{display:none;position:fixed;z-index:6;right:10px;top:62px;width:min(270px,calc(100vw - 20px));padding:15px;border-radius:14px;background:#17232bf2;border:1px solid #71808b}
+#panel label{display:block;margin:13px 0;font-size:14px}#panel input,#panel select{width:100%;margin-top:7px}#panel select{padding:8px;border-radius:7px}
+#hint{position:fixed;bottom:93px;left:50%;transform:translateX(-50%);z-index:2;background:#101820b8;padding:6px 10px;border-radius:8px;font-size:11px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="hud"><b>LOHJA CITY SIMULATOR <span style="color:#8ee6a5">v0.2</span></b><br><span id="speed">Nopeus: 0 km/h</span><br><span id="status">Moottori käynnissä</span><br><span id="trafficCount">Liikenne: 10</span></div>
+<button id="settings">⚙</button>
+<div id="panel"><b>Asetukset</b>
+<label>Huippunopeus <input id="maxspeed" type="range" min="40" max="200" value="120"></label>
+<label>Liikenteen määrä <input id="traffic" type="range" min="0" max="24" value="10"></label>
+<label>Grafiikka <select id="quality"><option value="1">Sujuva</option><option value="1.5">Korkea</option><option value="2">Erittäin korkea</option></select></label>
+<label><input id="night" type="checkbox" style="width:auto"> Yötila</label>
+<label><input id="follow" type="checkbox" checked style="width:auto"> Seuraa autoa</label>
+<button id="close">Sulje</button>
+</div>
+<div id="hint">WASD / nuolet tai kosketusohjaimet</div>
+<div id="controls"><div class="group"><button id="left">◀</button><button id="right">▶</button></div><div class="group"><button id="brake">JARRU</button><button id="gas">KAASU</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc7e8);scene.fog=new THREE.Fog(0x9bc7e8,130,650);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1200);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x52634d,2));const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(80,130,50);scene.add(sun);
+const mat=(c)=>new THREE.MeshLambertMaterial({color:c});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1100,1100),mat(0x668b55));ground.rotation.x=-Math.PI/2;scene.add(ground);
+function box(w,h,d,c,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);scene.add(m);return m}
+function road(x,z,w,l){box(w,.13,l,0x34383b,x,.07,z);if(w>l){for(let p=x-w/2+7;p<x+w/2-3;p+=16)box(7,.025,.22,0xe6e1ca,p,.15,z)}else{for(let p=z-l/2+7;p<z+l/2-3;p+=16)box(.22,.025,7,0xe6e1ca,x,.15,p)}}
+for(let n=-2;n<=2;n++){road(n*90,0,13,850);road(0,n*90,850,13)}
+for(let n=-2;n<=2;n++){box(2,.18,850,0xb7b5a9,n*90-8,.1,0);box(2,.18,850,0xb7b5a9,n*90+8,.1,0);box(850,.18,2,0xb7b5a9,0,.1,n*90-8);box(850,.18,2,0xb7b5a9,0,.1,n*90+8)}
+function building(x,z,w,h,d,c){box(w,h,d,c,x,h/2,z);box(w+.35,.35,d+.35,0x4a4b4b,x,h+.17,z);for(let yy=2.2;yy<h-1;yy+=3.2)for(let xx=-w/2+1.5;xx<w/2-1;xx+=3)box(.85,1.1,.05,0x8db6c6,x+xx,yy,z-d/2-.03)}
+const palette=[0xb8a58d,0xd7d1c3,0x9cabb0,0xc6b7a4,0xb7c2b5];
+for(let gx=-2;gx<=2;gx++)for(let gz=-2;gz<=2;gz++)for(let j=0;j<4;j++){let x=gx*90+(j%2?25:-25)+(Math.random()-.5)*12,z=gz*90+(j<2?25:-25)+(Math.random()-.5)*12;if(Math.abs(x)<18||Math.abs(z)<18)continue;building(x,z,12+Math.random()*9,7+Math.random()*22,12+Math.random()*9,palette[(j+gx*gz+5)%palette.length])}
+function tree(x,z){const t=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,2.4,7),mat(0x68472c));t.position.set(x,1.2,z);scene.add(t);const crown=new THREE.Mesh(new THREE.SphereGeometry(2.2,8,7),mat(0x2d713c));crown.position.set(x,3.3,z);scene.add(crown)}
+for(let i=0;i<190;i++){let x=(Math.random()-.5)*480,z=(Math.random()-.5)*480;if(Math.abs(x%90)<13||Math.abs(z%90)<13)continue;tree(x,z)}
+const car=new THREE.Group();const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.15,.85,4.2),mat(0x1766c2));chassis.position.y=.95;car.add(chassis);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.75,.78,2.05),mat(0x9bc6d8));cabin.position.set(0,1.72,-.2);car.add(cabin);
+const wheels=[];for(const x of [-1.12,1.12])for(const z of [-1.35,1.35]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.25,14),mat(0x17191b));w.rotation.z=Math.PI/2;w.position.set(x,.43,z);car.add(w);wheels.push(w)}
+for(const x of [-.7,.7]){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.42,.22,.06),new THREE.MeshBasicMaterial({color:0xfff1b0}));lamp.position.set(x,1,-2.13);car.add(lamp)}
+car.position.set(0,0,0);scene.add(car);
+const traffic=[];
+function makeTraffic(i){const g=new THREE.Group();const colors=[0xc83d36,0xe2e2e2,0x222b37,0xd7b13d,0x4e8d70];const b=new THREE.Mesh(new THREE.BoxGeometry(1.9,.8,3.7),mat(colors[i%colors.length]));b.position.y=.85;g.add(b);const top=new THREE.Mesh(new THREE.BoxGeometry(1.5,.65,1.8),mat(0x9cbac7));top.position.set(0,1.52,-.1);g.add(top);g.userData={lane:i%4,route:Math.floor(i/4)%4,phase:i*53,speed:9+(i%5)*2};scene.add(g);traffic.push(g)}
+function setTrafficCount(n){while(traffic.length<n)makeTraffic(traffic.length);while(traffic.length>n)scene.remove(traffic.pop());document.getElementById('trafficCount').textContent='Liikenne: '+n}
+function placeTraffic(t,time){const u=t.userData;const p=(u.phase+time*u.speed)%720-360;const offset=u.lane<2?-3.2:3.2;if(u.route===0){t.position.set(offset,.1,p);t.rotation.y=0}else if(u.route===1){t.position.set(p,.1,offset);t.rotation.y=-Math.PI/2}else if(u.route===2){t.position.set(-offset,.1,-p);t.rotation.y=Math.PI}else{t.position.set(-p,.1,-offset);t.rotation.y=Math.PI/2}}
+setTrafficCount(10);
+const signals=[];for(let x of [-180,-90,0,90,180])for(let z of [-180,-90,0,90,180]){if(x===0&&z===0)continue;box(.18,4,.18,0x343434,x+8,2,z+8);box(.55,.9,.35,0x2b2b2b,x+8,4,z+8);const light=new THREE.Mesh(new THREE.SphereGeometry(.19,8,8),new THREE.MeshBasicMaterial({color:0x25d45a}));light.position.set(x+8,4,z+7.78);scene.add(light);signals.push(light)}
+let speed=0,maxSpeed=120,follow=true,time=0;const keys={};
+function bind(id,k){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>keys[k]=false))}
+bind('gas','gas');bind('brake','brake');bind('left','left');bind('right','right');
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const panel=document.getElementById('panel');document.getElementById('settings').onclick=()=>panel.style.display=panel.style.display==='block'?'none':'block';document.getElementById('close').onclick=()=>panel.style.display='none';
+document.getElementById('maxspeed').oninput=e=>maxSpeed=+e.target.value;document.getElementById('traffic').oninput=e=>setTrafficCount(+e.target.value);
+document.getElementById('quality').onchange=e=>renderer.setPixelRatio(Math.min(devicePixelRatio*+e.target.value,2));
+document.getElementById('night').onchange=e=>{const n=e.target.checked;scene.background=new THREE.Color(n?0x101b35:0x9bc7e8);scene.fog.color.copy(scene.background);sun.intensity=n?.35:1.8;document.body.style.background=n?'#101b35':'#9bc7e8'};
+document.getElementById('follow').onchange=e=>follow=e.target.checked;
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);time+=dt;
+if(keys.gas||keys.w||keys.arrowup)speed+=38*dt;else speed*=Math.pow(.988,dt*60);
+if(keys.brake||keys.s||keys.arrowdown)speed-=72*dt;
+speed=Math.max(-22,Math.min(maxSpeed,speed));const turn=(keys.left||keys.a||keys.arrowleft?-1:0)+(keys.right||keys.d||keys.arrowright?1:0);
+if(Math.abs(speed)>1)car.rotation.y-=turn*dt*1.65*Math.sign(speed);
+car.position.x-=Math.sin(car.rotation.y)*speed*dt*.12;car.position.z-=Math.cos(car.rotation.y)*speed*dt*.12;
+wheels.forEach(w=>w.rotation.x+=speed*dt*.08);traffic.forEach(t=>placeTraffic(t,time));signals.forEach((s,i)=>s.material.color.setHex(Math.sin(time*.7+i)>.2?0x25d45a:0xd92d2d));
+if(follow){const target=new THREE.Vector3(car.position.x+Math.sin(car.rotation.y)*10,7,car.position.z+Math.cos(car.rotation.y)*10);camera.position.lerp(target,.09);camera.lookAt(car.position.x,1,car.position.z)}
+document.getElementById('speed').textContent='Nopeus: '+Math.round(Math.abs(speed))+' km/h';document.getElementById('status').textContent=speed<-.5?'Peruutus':Math.abs(speed)<.5?'Pysähdyksissä':'Moottori käynnissä';renderer.render(scene,camera)}
+animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body>
+</html>
