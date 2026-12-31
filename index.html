@@ -1,0 +1,169 @@
+
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Lohja City Simulator</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101820;font-family:Arial;color:white}
+#hud{position:absolute;top:12px;left:12px;z-index:5;background:#111b;padding:12px;border-radius:12px}
+#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:0 20px;z-index:5;pointer-events:none}
+.group{display:flex;gap:10px;pointer-events:auto}
+button{background:#202b38dd;color:white;border:1px solid #718096;border-radius:14px;padding:17px;font-size:19px;min-width:58px;touch-action:none}
+#settings{position:absolute;right:12px;top:12px;z-index:6}
+#panel{display:none;position:absolute;z-index:8;top:60px;right:12px;background:#17212eee;padding:15px;border-radius:12px}
+#panel label{display:block;margin:10px 0}
+</style>
+</head>
+<body>
+<div id="hud">
+<b>LOHJA CITY SIMULATOR</b><br>
+<small id="speed">Nopeus: 0 km/h</small><br>
+<small id="status">Moottori käynnissä</small>
+</div>
+<button id="settings">⚙</button>
+<div id="panel">
+<b>Asetukset</b>
+<label>Ajonopeus <input id="maxspeed" type="range" min="30" max="200" value="100"></label>
+<label>Liikenne <input id="traffic" type="range" min="0" max="20" value="8"></label>
+<label>Grafiikka
+<select id="quality"><option value="1">Normaali</option><option value="2">Korkea</option></select>
+</label>
+<button onclick="panel.style.display='none'">Sulje</button>
+</div>
+<div id="controls">
+<div class="group">
+<button id="left">◀</button>
+<button id="right">▶</button>
+</div>
+<div class="group">
+<button id="brake">JARRU</button>
+<button id="gas">KAASU</button>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc7e8);
+scene.fog=new THREE.Fog(0x9bc7e8,100,650);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,1000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x52634d,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(80,120,40);scene.add(sun);
+
+const ground=new THREE.Mesh(
+new THREE.PlaneGeometry(1000,1000),
+new THREE.MeshLambertMaterial({color:0x56834d})
+);
+ground.rotation.x=-Math.PI/2;scene.add(ground);
+
+function road(x,z,w,l){
+const r=new THREE.Mesh(new THREE.BoxGeometry(w,.12,l),new THREE.MeshLambertMaterial({color:0x34383b}));
+r.position.set(x,.06,z);scene.add(r);
+}
+road(0,0,18,800);
+road(0,0,800,18);
+for(let z=-390;z<400;z+=18){
+const line=new THREE.Mesh(new THREE.BoxGeometry(.25,.03,8),new THREE.MeshBasicMaterial({color:0xffffff}));
+line.position.set(0,.14,z);scene.add(line);
+}
+for(let x=-390;x<400;x+=18){
+const line=new THREE.Mesh(new THREE.BoxGeometry(8,.03,.25),new THREE.MeshBasicMaterial({color:0xffffff}));
+line.position.set(x,.14,0);scene.add(line);
+}
+
+function building(x,z,w,h,d,color){
+const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color}));
+b.position.set(x,h/2,z);scene.add(b);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.5,.4,d+.5),new THREE.MeshLambertMaterial({color:0x444444}));
+roof.position.set(x,h+.2,z);scene.add(roof);
+}
+for(let i=0;i<45;i++){
+let x=(Math.random()-.5)*350,z=(Math.random()-.5)*350;
+if(Math.abs(x)<20||Math.abs(z)<20)continue;
+building(x,z,10+Math.random()*12,8+Math.random()*28,10+Math.random()*12,
+[0xb5a18b,0xd4d0c3,0x9babb0,0xc5b6a2][i%4]);
+}
+
+function tree(x,z){
+const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.3,.5,3),new THREE.MeshLambertMaterial({color:0x60432b}));
+trunk.position.set(x,1.5,z);scene.add(trunk);
+const leaves=new THREE.Mesh(new THREE.SphereGeometry(2.5,8,7),new THREE.MeshLambertMaterial({color:0x246b38}));
+leaves.position.set(x,4,z);scene.add(leaves);
+}
+for(let i=0;i<160;i++){
+let x=(Math.random()-.5)*450,z=(Math.random()-.5)*450;
+if(Math.abs(x)<15||Math.abs(z)<15)continue;
+tree(x,z);
+}
+
+const car=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(2.2,1,4.4),new THREE.MeshLambertMaterial({color:0x1766c2}));
+body.position.y=1;car.add(body);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.8,.8,2),new THREE.MeshLambertMaterial({color:0x9ac8dc}));
+cabin.position.set(0,1.85,-.25);car.add(cabin);
+const wheels=[];
+for(let x of [-1.15,1.15])for(let z of [-1.35,1.35]){
+const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.25,16),new THREE.MeshLambertMaterial({color:0x151515}));
+wheel.rotation.z=Math.PI/2;wheel.position.set(x,.48,z);car.add(wheel);wheels.push(wheel);
+}
+car.position.set(0,0,0);scene.add(car);
+
+let speed=0,steer=0,gas=false,brake=false;
+let maxSpeed=100;
+const keys={};
+function bind(id,key){
+const el=document.getElementById(id);
+el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false));
+}
+bind('gas','gas');bind('brake','brake');bind('left','left');bind('right','right');
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+document.getElementById('settings').onclick=()=>{
+panel.style.display=panel.style.display==='block'?'none':'block';
+};
+document.getElementById('maxspeed').oninput=e=>maxSpeed=Number(e.target.value);
+
+const clock=new THREE.Clock();
+function animate(){
+requestAnimationFrame(animate);
+const dt=Math.min(clock.getDelta(),.04);
+if(keys.gas||keys['w']||keys['arrowup'])speed+=35*dt;
+else speed*=Math.pow(.985,dt*60);
+if(keys.brake||keys['s']||keys['arrowdown'])speed-=65*dt;
+speed=Math.max(-20,Math.min(maxSpeed,speed));
+let turn=(keys.left||keys['a']||keys['arrowleft']?-1:0)+(keys.right||keys['d']||keys['arrowright']?1:0);
+if(Math.abs(speed)>1)car.rotation.y-=turn*dt*1.7*Math.sign(speed);
+car.position.x-=Math.sin(car.rotation.y)*speed*dt*.12;
+car.position.z-=Math.cos(car.rotation.y)*speed*dt*.12;
+wheels.forEach(w=>w.rotation.x+=speed*dt*.08);
+const target=new THREE.Vector3(
+car.position.x+Math.sin(car.rotation.y)*10,
+car.position.y+7,
+car.position.z+Math.cos(car.rotation.y)*10
+);
+camera.position.lerp(target,.09);
+camera.lookAt(car.position.x,1,car.position.z);
+document.getElementById('speed').textContent='Nopeus: '+Math.round(Math.abs(speed))+' km/h';
+renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
